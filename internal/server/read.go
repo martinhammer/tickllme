@@ -27,6 +27,7 @@ type trackOut struct {
 	AllowNegative *bool       `json:"allowNegative,omitempty" jsonschema:"Whether a number track takes values below 0"`
 	Options       []optionOut `json:"options,omitempty" jsonschema:"A choice track's options in order: pick one by its label"`
 	OrderedScale  *bool       `json:"orderedScale,omitempty" jsonschema:"Whether a choice track's options run from one end of a scale to the other, rather than being a plain list"`
+	Goal          *goalOut    `json:"goal,omitempty" jsonschema:"The track's current goal, with its sentence; left out without one"`
 }
 
 type optionOut struct {
@@ -56,6 +57,10 @@ func newTrackOut(t tickbuddy.Track) trackOut {
 		for _, o := range t.Options {
 			out.Options = append(out.Options, optionOut{Value: o.Value, Label: o.Label})
 		}
+	}
+	if t.Goal != nil {
+		g := newGoalOut(t, *t.Goal)
+		out.Goal = &g
 	}
 	return out
 }
@@ -180,6 +185,10 @@ type statsOut struct {
 	MaxValue      any      `json:"maxValue" jsonschema:"The highest count, entry (number) or place (choice on an ordered scale); null on a plain-list choice"`
 	MinValue      any      `json:"minValue" jsonschema:"The lowest, as maxValue"`
 	Runs          []runOut `json:"runs,omitempty"`
+	// Goal is the current goal and how it stands; EarlierGoals, with a
+	// track, its other versions.
+	Goal         *goalStandingOut `json:"goal,omitempty" jsonschema:"The track's current goal and how it stands on the last day counted"`
+	EarlierGoals []earlierGoalOut `json:"earlierGoals,omitempty" jsonschema:"With track: the goal's other versions, oldest first, each with its own periods met"`
 }
 
 type getStatsOut struct {
@@ -214,7 +223,7 @@ func dateString(d *tickbuddy.Date) string {
 
 func (s *srv) addReadTools(m *mcp.Server) {
 	mcp.AddTool(m, readTool("list_tracks", "List tracks",
-		"Lists the person's Tickbuddy tracks in journal order: id, name, type (yes/no, counter, number, choice, or the name of a newer type TickLLMe can read but not tick) and whether archived. A number track also has its unit, decimal places and whether it allows negative values; a choice track its options in order, each with its place and label (pick an option by its label), and whether they are an ordered scale."),
+		"Lists the person's Tickbuddy tracks in journal order: id, name, type (yes/no, counter, number, choice, or the name of a newer type TickLLMe can read but not tick) and whether archived. A number track also has its unit, decimal places and whether it allows negative values; a choice track its options in order, each with its place and label (pick an option by its label), and whether they are an ordered scale. A track with a goal has its current goal as goal, with the goal's sentence."),
 		s.listTracks)
 	mcp.AddTool(m, readTool("get_day", "Get a day",
 		"Every track on one day with its value and note, unticked ones included (false or 0). The one call for \"how did I do yesterday?\"."),
@@ -226,7 +235,7 @@ func (s *srv) addReadTools(m *mcp.Server) {
 		"The day notes from one day to another, both included, newest first. Same limits as get_ticks."),
 		s.getNotes)
 	mcp.AddTool(m, readTool("get_stats", "Get stats",
-		"The stats Tickbuddy shows on its Analytics cards, per track: total, weekly mean, last 7 days, current and longest streak and break. With from and/or to, only that period counts, so comparing two periods (\"2026 against 2025\") is two calls. On number and choice tracks the counts are of days with an entry; maxValue and minValue are the highest and lowest value (number) or place (choice on an ordered scale), null on a plain-list choice."),
+		"The stats Tickbuddy shows on its Analytics cards, per track: total, weekly mean, last 7 days, current and longest streak and break. With from and/or to, only that period counts, so comparing two periods (\"2026 against 2025\") is two calls. On number and choice tracks the counts are of days with an entry; maxValue and minValue are the highest and lowest value (number) or place (choice on an ordered scale), null on a plain-list choice. A track with a goal also has goal: its sentence, how it stands (state, standing), its goal streak in periods (multiply by period.count for days, weeks or months; standing already says it) and how many periods were met. With track, earlierGoals lists the goal's earlier versions with their results."),
 		s.getStats)
 }
 
@@ -484,6 +493,19 @@ func (s *srv) getStats(ctx context.Context, _ *mcp.CallToolRequest, in getStatsI
 		}
 		for _, r := range st.Runs {
 			so.Runs = append(so.Runs, *newRunOut(&r))
+		}
+		if t.Goal != nil {
+			gs, ok := st.GoalStats(t.Goal.GoalID, t.Goal.ID)
+			so.Goal = newGoalStanding(t, *t.Goal, gs, ok, today)
+		}
+		if id != 0 && s.Client.Has(tickbuddy.FeatureGoals) {
+			goals, err := s.Client.Goals(ctx, t.ID)
+			if err != nil {
+				return nil, out, s.fail(err)
+			}
+			if g, ok := trackGoal(goals, t.ID); ok {
+				so.EarlierGoals = earlierGoals(t, g, st)
+			}
 		}
 		out.Stats = append(out.Stats, so)
 	}

@@ -77,7 +77,7 @@ func (s *srv) addWriteTools(m *mcp.Server) {
 	setTick.InputSchema = setTickSchema()
 	mcp.AddTool(m, setTick, s.setTick)
 	mcp.AddTool(m, writeTool("add_to_counter", "Add to a counter",
-		"Adds to (or with a negative delta takes from) a counter on one day, optionally with a note. Not safe to repeat: each call counts again.", false),
+		"Adds to (or with a negative delta takes from) a counter on one day, optionally with a note. Not safe to repeat: each call counts again. (A lost answer is retried safely on a current Tickbuddy, so one call never counts twice.)", false),
 		s.addToCounter)
 	mcp.AddTool(m, writeTool("set_note", "Write a day's note",
 		"Sets, replaces, deletes (empty text) or, with append, adds to the note of a track on one day.", true),

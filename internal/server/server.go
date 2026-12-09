@@ -23,7 +23,7 @@ import (
 const (
 	LevelRead   = 1 // read the journal
 	LevelTicks  = 2 // also tick, change counters and write notes
-	LevelTracks = 3 // also create and rename tracks, and rename a Choice's options
+	LevelTracks = 3 // also create and rename tracks, rename a Choice's options, and set and end goals
 )
 
 // Caps on one read (decision 6).
@@ -77,6 +77,7 @@ func New(opts Options) (*mcp.Server, error) {
 	}
 	if opts.Level >= LevelTracks {
 		s.addTrackTools(m)
+		s.addGoalTools(m)
 	}
 	return m, nil
 }

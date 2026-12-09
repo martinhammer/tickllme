@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0] - 2026-12-09
+
+Goals (requires Tickbuddy 3.3.0 or later).
+
+- `list_tracks` gives each track's current `goal`, with its `sentence` as Tickbuddy writes it ("At least 3 times per week").
+- `get_stats` gives each track with a goal its `goal`: how it stands in the app's words (`standing`), its `state`, progress, goal streaks (in periods) and periods met; with `track`, also `earlierGoals` with their results.
+- Level 3: `set_goal` sets a goal or changes it from today, and `end_goal` ends it; Claude says the goal and waits for a yes first.
+- `add_to_counter` and `create_track` are retried safely when an answer is lost, on a Tickbuddy with `idempotencyKey`.
+- The instructions and the skill explain goals: report `sentence` and `standing`, a goal streak counts periods, and "which goals still need something today?" is one `get_stats` call.
+
+
 ## [0.2.0] - 2026-11-22
 
 Number and choice tracks (requires Tickbuddy 3.2.0 or later).

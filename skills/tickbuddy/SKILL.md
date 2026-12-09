@@ -1,6 +1,6 @@
 ---
 name: tickbuddy
-description: Read and record entries in Tickbuddy, the person's daily habit and event tracker (yes/no tracks, counters, numbers, choices, day notes, streaks), with the TickLLMe tools. Use when the person mentions Tickbuddy, their habits, events or tracks, ticking something off, streaks, or logging things like coffees, exercise, a run's distance, a reading, a mood or a backup run.
+description: Read and record entries in Tickbuddy, the person's daily habit and event tracker (yes/no tracks, counters, numbers, choices, day notes, streaks, goals), with the TickLLMe tools. Use when the person mentions Tickbuddy, their habits, events or tracks, ticking something off, streaks, goals, or logging things like coffees, exercise, a run's distance, a reading, a mood or a backup run.
 ---
 
 # Tickbuddy with TickLLMe
@@ -23,8 +23,10 @@ Tickbuddy is a daily habit and event tracker on the person's Nextcloud. Each **t
 - **New choice tracks.** A choice track's options can't be added, removed or reordered once it exists, only renamed (`rename_option`). Before `create_track` with `type: "choice"`, show the person the options in order and wait for a yes.
 - **Settings.** Changing a number's unit, decimal places or negative values, or a choice's ordered scale, is done in Tickbuddy on the web; say so if asked.
 - **Totals and streaks.** Use `get_stats`, which the server works out, rather than adding up entries yourself. For a period pass `from` and `to`; comparing two periods is two calls.
+- **Goals.** Some tracks have a goal: one sentence measured over a period ("At least 3 times per week"). Tickbuddy works out how each goal stands; read it with `get_stats` and report the goal's `sentence` and `standing` rather than working anything out from entries. A period is "met" or "missed"; a goal streak or goal break counts periods in a row (its `length` is in periods: multiply by `period.count`, or just use `standing`), and "streak" alone means days, so say "3-week goal streak", not "3-week streak". `state: "neededToday"` means a tick is still needed today for the goal; `neededAtDayStart` says whether one was needed when the day began. A goal with `readOnly` is from a newer Tickbuddy: say it exists, but TickLLMe can't word or change it until it's updated.
+- **Changing goals** (level 3). Use `set_goal` to set or change a goal and `end_goal` to end it. Before either, say the new goal's sentence (or which goal ends) and wait for a yes. When the track already has a goal, also say that it ends today, finished periods keep their results, and the goal streak starts afresh if the period changes. A change always starts today; only a track without a goal can start one in the past (`since`). Fixing a goal's past results, or deleting a goal and its results, is done in Tickbuddy on the web.
 - **Private tracks** may be hidden from you. Don't guess at them or mention them.
-- **Missing tools.** If a write tool isn't available, TickLLMe is at a lower access level. Say that ticking, counting, numbers, choices and notes need level 2, and creating or renaming tracks and renaming options level 3, set in `/plugin` → TickLLMe's settings (Claude Desktop: Settings → Extensions → TickLLMe). Claude can never delete, archive or import anything.
+- **Missing tools.** If a write tool isn't available, TickLLMe is at a lower access level. Say that ticking, counting, numbers, choices and notes need level 2, and creating or renaming tracks, renaming options and setting or ending goals level 3, set in `/plugin` → TickLLMe's settings (Claude Desktop: Settings → Extensions → TickLLMe). Claude can never delete, archive or import anything.
 
 ## Examples
 
@@ -63,6 +65,24 @@ Call `set_tick` with `track: "Weight"`, `value: null`.
 
 **"Make me a track for Mum's mood: excited, happy, normal or sad."** (level 3)
 First show the options in order and ask: "I'll create Mum's mood, a choice track with Excited, Happy, Normal and Sad, in that order, as a scale from best to worst. The options can't be reordered or removed later. Go ahead?" Only after a yes, call `create_track` with `name: "Mum's mood"`, `type: "choice"`, `options: ["Excited", "Happy", "Normal", "Sad"]`, `ordered_scale: true`.
+
+**"Am I on track with my running goal?"**
+Call `get_stats` with `track: "Run"` and report its `goal`'s `sentence` and `standing`: "Your goal is at least 20.0 km in total per week: 12.4 of 20.0 km this week, 7.6 km more by Sunday."
+
+**"Which goals still need something today?"**
+Call `get_stats` and list the tracks whose `goal.state` is `neededToday`, each with its `standing`. If none, say every goal is on track for today.
+
+**"How did my old coffee goal go?"**
+Call `get_stats` with `track: "Coffee"` and report `earlierGoals`: each one's `sentence`, its dates (`since` to the day before `until`) and `periodsMet` of `periodsEvaluated`.
+
+**"Set me a goal of at least 3 runs a week."** (level 3)
+Say the sentence and ask: "I'll set Exercise's goal to at least 3 times per week, from today. Go ahead?" After a yes, call `set_goal` with `track: "Exercise"`, `comparison: "atLeast"`, `value: 3`, `period: "week"`, and confirm with the result's `goal.sentence`.
+
+**"Make that at least 20 km a week."** (level 3, a number track that has a goal)
+Say: "I'll change Run's goal to at least 20.0 km in total per week, from today. The current goal ends today and its finished weeks keep their results; the period stays a week, so the goal streak carries on. Go ahead?" After a yes, call `set_goal` with `track: "Run"`, `comparison: "atLeast"`, `value: 20`, `aggregate: "sum"`, `period: "week"`.
+
+**"Stop my weight goal."** (level 3)
+Say: "I'll end Weight's goal, between 70.0 and 72.0 kg on average per week, today; its finished weeks keep their results. Go ahead?" After a yes, call `end_goal` with `track: "Weight"`.
 
 **"Log my day."**
 Use the `log_day` prompt (`/mcp__tickbuddy__log_day`), or follow it: read the day with `get_day`, go through every track in one message (confirming the ones already entered, a number with its unit and a choice with its label; asking about the rest, a number with its unit and a choice with its options), then write only what changed after one yes.

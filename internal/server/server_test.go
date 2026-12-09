@@ -180,7 +180,7 @@ func TestRegistrationPerLevel(t *testing.T) {
 	reads := []string{"get_day", "get_notes", "get_stats", "get_ticks", "list_tracks"}
 	writes := append(slices.Clone(reads), "add_to_counter", "set_note", "set_tick")
 	slices.Sort(writes)
-	all := append(slices.Clone(writes), "create_track", "rename_option", "rename_track")
+	all := append(slices.Clone(writes), "create_track", "end_goal", "rename_option", "rename_track", "set_goal")
 	slices.Sort(all)
 	for _, c := range []struct {
 		level   int
@@ -191,6 +191,9 @@ func TestRegistrationPerLevel(t *testing.T) {
 		{2, writes, []string{"log_day"}},
 		{3, all, []string{"log_day"}},
 	} {
+		if c.level == 3 && len(c.tools) != 13 {
+			t.Fatalf("level 3 lists %d tools, want 13", len(c.tools))
+		}
 		e := start(t, c.level, false)
 		if got := e.tools(); !slices.Equal(got, c.tools) {
 			t.Errorf("level %d tools = %v, want %v", c.level, got, c.tools)
