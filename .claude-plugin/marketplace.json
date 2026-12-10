@@ -10,11 +10,11 @@
       "name": "tickllme",
       "displayName": "TickLLMe",
       "description": "An MCP server that lets your AI agents log and read your entries in Tickbuddy, the daily habit and event tracker for Nextcloud.",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": {
         "source": "archive",
-        "url": "https://github.com/martinhammer/tickllme/releases/download/v0.2.0/tickllme-plugin-v0.2.0.zip",
-        "sha256": "bfc9c30f86a457fc666098b5f7c4c7a4b3794e90f3d3455afa2ae2629e743550"
+        "url": "https://github.com/martinhammer/tickllme/releases/download/v0.3.0/tickllme-plugin-v0.3.0.zip",
+        "sha256": "dc6bfc68ace4ef20ad4f92a5e41690e74a4c8ad82a9ce76c05362dcb9bb50433"
       }
     }
   ]
