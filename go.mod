@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/google/jsonschema-go v0.4.3
-	github.com/martinhammer/tickcli v0.2.0
+	github.com/martinhammer/tickcli v0.3.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	golang.org/x/term v0.47.0
 )
