@@ -21,6 +21,3 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
-
-// Local development against the Tickcli clone; remove before release.
-replace github.com/martinhammer/tickcli => ../tickcli
