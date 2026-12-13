@@ -177,6 +177,54 @@ func TestGoalReads(t *testing.T) {
 	}
 }
 
+// openToday is a goal's entry in the stats, in an open period from from to
+// today, its last day, with today's entry in, so no day is left open.
+func openToday(goalID, versionID int, from string, progress, state, remaining any, current any) map[string]any {
+	return map[string]any{
+		"goalId": goalID, "versionId": versionID, "period": map[string]any{"from": from, "to": today},
+		"progress": progress, "state": state, "remaining": remaining, "daysLeft": 0, "neededAtDayStart": false,
+		"current": current, "longestStreak": current, "periodsMet": 0, "periodsEvaluated": 0,
+		"versions": []any{map[string]any{"id": versionID, "periodsMet": 0, "periodsEvaluated": 0}},
+	}
+}
+
+// TestGoalReadsCertain: goals the server calls met, or missed, before their
+// period ends (Tickbuddy's "met when certain") read in Tickbuddy's words. On
+// Monday 19 Oct, each period ending today with today's entry in:
+//   - Mum's mood (#7): at most 0 times "Sad" per day, today "Happy": met
+//   - Sleep (#10, h): at least 7.0 h per day (an average), today 7.5: met
+//   - Cycle (#11, km): at least 15.0 km in total per 3 days, 9.6 with
+//     today's value in: can't be met, 5.4 km below target
+func TestGoalReadsCertain(t *testing.T) {
+	fake := tickbuddytest.New()
+	t.Cleanup(fake.Close)
+	goalTracks(fake)
+	day := map[string]any{"type": "calendar", "unit": "day", "count": 1}
+	sleep := fake.AddNumber("Sleep", "h", 1, false)
+	cycle := fake.AddNumber("Cycle", "km", 1, false)
+
+	fake.AddGoal(7, goalVersion(70, "atMost", 0, nil, nil, day, []int{4}, "2026-10-01", nil))
+	fake.Stats[7] = map[string]any{"goals": []any{openToday(7, 70, today, 0, "met", 0, goalRun(true, 19, "2026-10-01", today))}}
+	fake.AddGoal(sleep, goalVersion(100, "atLeast", 7, nil, "average", day, nil, "2026-10-01", nil))
+	fake.Stats[sleep] = map[string]any{"goals": []any{openToday(8, 100, today, json.Number("7.5"), "met", nil, goalRun(true, 1, today, today))}}
+	fake.AddGoal(cycle, goalVersion(110, "atLeast", 15, nil, "sum", map[string]any{"type": "fixed", "unit": "day", "count": 3}, nil, "2026-10-17", nil))
+	fake.Stats[cycle] = map[string]any{"goals": []any{openToday(9, 110, "2026-10-17", json.Number("9.6"), "cantBeMet", json.Number("5.4"), nil)}}
+
+	e := startWith(t, fake, 1, false)
+	golden(t, "goals-certain", "get_stats null\n"+e.goalText("get_stats", nil)+"\n")
+
+	out := e.ok("get_stats", nil)
+	for track, want := range map[string]string{
+		"Mum's mood": `Met today · 19-day goal streak`,
+		"Sleep":      `Met today · 1-day goal streak`,
+		"Cycle":      `9.6 of 15.0 km these 3 days, ending today · 5.4 km below target`,
+	} {
+		if g := trackByName(out, "stats", track)["goal"].(map[string]any); g["standing"] != want {
+			t.Errorf("%s standing = %q, want %q", track, g["standing"], want)
+		}
+	}
+}
+
 // TestGoalReadsOldServer: without the goals flag, no goal anywhere and no
 // goal request.
 func TestGoalReadsOldServer(t *testing.T) {

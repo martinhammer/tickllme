@@ -26,7 +26,7 @@ Rules:
 - Name tracks exactly (case doesn't matter) or by #id. If a name doesn't match, the error lists the tracks: ask the person which one they meant rather than guessing.
 - For "how did I do yesterday?" use get_day. For totals, weekly means, streaks and breaks, use get_stats (with from and to for a period, such as one call per year to compare two years) rather than adding up entries yourself.
 - Some tracks have a goal: one sentence measured over a period, such as "At least 3 times per week". Tickbuddy works out how each goal stands; read it with get_stats and report the goal's sentence and standing rather than working anything out from entries.
-- A goal's period is "met" or "missed". A goal streak or goal break counts periods in a row; "streak" alone means days. Say "3-week goal streak", not "3-week streak".
+- A goal's period is "met" or "missed". A goal can read met before its period ends once nothing left in the period can change it; state met means that. A goal streak or goal break counts periods in a row; "streak" alone means days. Say "3-week goal streak", not "3-week streak".
 - A goal's state neededToday means a tick is still needed today for the goal; neededAtDayStart says whether one was needed when the day began. For "which goals still need something today?", call get_stats and list the goals whose state is neededToday.
 - A goal with readOnly is from a newer Tickbuddy: say it exists, but TickLLMe can't word or change it until it's updated.
 `)
