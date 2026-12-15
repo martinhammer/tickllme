@@ -16,7 +16,7 @@ BUNDLE := $(DIST)/mcpb
 PLUGIN_ZIP := $(DIST)/tickllme-plugin-$(VERSION).zip
 MCPB_FILE := $(DIST)/tickllme-$(VERSION).mcpb
 
-.PHONY: build test lint builds plugin mcpb release-local check-version clean
+.PHONY: build test lint check mod-check preflight builds plugin mcpb release-local check-version clean
 
 build:
 	$(GOBUILD) -o tickllme ./cmd/tickllme
@@ -27,6 +27,31 @@ test:
 lint:
 	go vet ./...
 	$(STATICCHECK) ./...
+
+# go.mod and go.sum as the release workflow sees them: no replace directive,
+# no go.work (it is git-ignored, so CI never has it), and go.sum complete.
+mod-check:
+	@! grep -q '^replace ' go.mod || { echo "go.mod has a replace directive; require a tagged Tickcli" >&2; exit 1; }
+	@GOWORK=off go mod tidy -diff >/dev/null || { echo "go.mod/go.sum are not tidy; run: GOWORK=off go mod tidy" >&2; exit 1; }
+
+# Everyday full check, run the way CI runs it.
+check: export GOWORK = off
+check: export GOFLAGS = -mod=readonly
+check: mod-check lint test
+
+# Run before tagging: make preflight VERSION=vX.Y.Z
+# Everything the release workflow checks except packing and publishing, on
+# the commit the tag will point at.
+preflight:
+	@case "$(VERSION)" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "usage: make preflight VERSION=vX.Y.Z" >&2; exit 1;; esac
+	@test -z "$$(git status --porcelain)" || { echo "uncommitted changes: CI builds the tagged commit, not this tree" >&2; git status --short >&2; exit 1; }
+	@if t=$$(git rev-parse -q --verify "refs/tags/$(VERSION)^{commit}"); then \
+		[ "$$t" = "$$(git rev-parse HEAD)" ] || { echo "tag $(VERSION) exists on another commit; delete it first to move it" >&2; exit 1; }; \
+	fi
+	@grep -q '^## \[$(VERSION:v%=%)\]' CHANGELOG.md || { echo "CHANGELOG.md has no [$(VERSION:v%=%)] entry" >&2; exit 1; }
+	$(MAKE) --no-print-directory check-version check builds
+	$(MCPB) validate mcpb/manifest.json
+	@echo "preflight $(VERSION): OK, ready to tag"
 
 # Static binaries for every target in dist/builds/<os>-<arch>/, plus the
 # universal macOS binary in dist/builds/darwin-universal/.
