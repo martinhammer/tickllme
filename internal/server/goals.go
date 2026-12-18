@@ -19,7 +19,7 @@ import (
 
 // goalPeriodOut is a goal's period: N days, weeks or months.
 type goalPeriodOut struct {
-	Type  string `json:"type" jsonschema:"calendar (weeks and months as on the calendar, or 1 day) or fixed (blocks of N days from the goal's start)"`
+	Type  string `json:"type" jsonschema:"calendar (weeks and months as on the calendar, or 1 day), fixed (blocks of N days from the goal's start) or untilMet (each period ends on the day the goal is met and the next starts the day after; unit and count say when it is expected to be met)"`
 	Unit  string `json:"unit,omitempty" jsonschema:"day, week or month"`
 	Count int    `json:"count,omitempty" jsonschema:"How many days, weeks or months one period holds, 1 to 99"`
 }
@@ -76,7 +76,7 @@ func newGoalOut(t tickbuddy.Track, v tickbuddy.GoalVersion) goalOut {
 // goalRunOut is a goal streak or break.
 type goalRunOut struct {
 	IsStreak bool   `json:"isStreak" jsonschema:"true for a goal streak (periods met in a row), false for a goal break"`
-	Length   int    `json:"length" jsonschema:"In periods: multiply by period.count for days, weeks or months"`
+	Length   int    `json:"length" jsonschema:"In periods: multiply by period.count for days, weeks or months, except on an untilMet goal, whose periods have no fixed length"`
 	From     string `json:"from"`
 	To       string `json:"to"`
 }
@@ -98,11 +98,11 @@ type spanOut struct {
 type goalStandingOut struct {
 	goalOut
 	Standing          string      `json:"standing,omitempty" jsonschema:"How the goal stands, in the app's words, such as 1 of 3 this week · Needed today · 3-week goal streak. Left out when readOnly"`
-	OpenPeriod        *spanOut    `json:"openPeriod,omitempty" jsonschema:"The period running now: its first and last day"`
+	OpenPeriod        *spanOut    `json:"openPeriod,omitempty" jsonschema:"The period running now: its first and last day; on an untilMet goal the last day is the expected one, in the past while overdue"`
 	Progress          any         `json:"progress,omitempty" jsonschema:"So far in the open period: days, a count, or a number track's sum or average"`
-	State             string      `json:"state,omitempty" jsonschema:"onTrack, neededToday (a tick is still needed today), met, cantBeMet, atLimit, overLimit, noEntries or inProgress"`
+	State             string      `json:"state,omitempty" jsonschema:"onTrack, neededToday (a tick is still needed today), met, cantBeMet, atLimit, overLimit, noEntries or inProgress; on an untilMet goal also overdue (past openPeriod.to and not met yet, so a tick is still needed) and reachedLate (met today, late: the period counts as missed)"`
 	Remaining         any         `json:"remaining,omitempty" jsonschema:"Still needed in the open period"`
-	DaysLeft          *int        `json:"daysLeft,omitempty" jsonschema:"Days left in the open period, today included"`
+	DaysLeft          *int        `json:"daysLeft,omitempty" jsonschema:"Days left in the open period, today included; 0 while overdue"`
 	NeededAtDayStart  bool        `json:"neededAtDayStart" jsonschema:"Whether a tick was needed today when the day began"`
 	GoalStreak        *goalRunOut `json:"goalStreak,omitempty" jsonschema:"The goal streak or goal break running now"`
 	LongestGoalStreak *goalRunOut `json:"longestGoalStreak,omitempty"`
@@ -206,9 +206,10 @@ type setGoalIn struct {
 	Comparison string `json:"comparison" jsonschema:"atLeast, atMost, exactly or between"`
 	Value      any    `json:"value" jsonschema:"The target. Yes/no and choice: how many days, a whole number. Counter: a whole number. Number track: an amount with a point, such as 20 or 10.4 (or \"10.4\"). With between, the lower end"`
 	Value2     any    `json:"value2,omitempty" jsonschema:"between only: the upper end, in the same form as value"`
-	Aggregate  string `json:"aggregate,omitempty" jsonschema:"Number tracks: sum (in total over the period) or average (of the days with an entry). On a 1-day period only average, or leave out"`
+	Aggregate  string `json:"aggregate,omitempty" jsonschema:"Number tracks: sum (in total over the period) or average (of the days with an entry). On a 1-day period average when left out; sum there needs a Tickbuddy that has until_met. With until_met only sum, or leave out"`
 	Every      *int   `json:"every,omitempty" jsonschema:"How many days, weeks or months one period holds, 1 to 99. Default 1 (every 2 weeks: every 2, period week)"`
 	Period     string `json:"period" jsonschema:"day, week or month"`
+	UntilMet   bool   `json:"until_met,omitempty" jsonschema:"The next period starts when the goal is met: the day after it's met, and a late goal shows as overdue until then. Only with atLeast or exactly; on a number track always in total. Default false, also when the goal being changed has it"`
 	Options    []any  `json:"options,omitempty" jsonschema:"Choice tracks only: the options whose days count, each its label, \"#N\" for the option in place N, or N as a number"`
 	Since      string `json:"since,omitempty" jsonschema:"Only for a track without a current goal: the first day, YYYY-MM-DD, today, yesterday or -N. Default today. A change to an existing goal always starts today"`
 }
@@ -245,7 +246,7 @@ func setGoalSchema() *jsonschema.Schema {
 
 func (s *srv) addGoalTools(m *mcp.Server) {
 	setGoal := writeTool("set_goal", "Set a goal",
-		"Sets a track's goal, or changes it from today: one sentence measured over a period, such as at least 3 times per week (comparison atLeast, value 3, period week) or at least 20 km in total per week (aggregate sum). Say the goal's sentence and wait for a yes first. Each call can make a new version, so don't repeat it.", false)
+		"Sets a track's goal, or changes it from today: one sentence measured over a period, such as at least 3 times per week (comparison atLeast, value 3, period week) or at least 20 km in total per week (aggregate sum). With until_met the next period starts when the goal is met: at least 1 time within 10 days of the last time (value 1, every 10, period day). Say the goal's sentence and wait for a yes first. Each call can make a new version, so don't repeat it.", false)
 	setGoal.InputSchema = setGoalSchema()
 	mcp.AddTool(m, setGoal, s.setGoal)
 	mcp.AddTool(m, writeTool("end_goal", "End a goal",
@@ -314,6 +315,19 @@ func (s *srv) goalFields(t tickbuddy.Track, req *mcp.CallToolRequest, in setGoal
 		return f, fmt.Errorf("every must be 1 to %d, not %d", tickbuddy.MaxGoalPeriodCount, every)
 	}
 	f.Period = tickbuddy.GoalPeriod{Unit: in.Period, Count: every}
+	if in.UntilMet {
+		switch {
+		case !s.Client.Has(tickbuddy.FeatureGoalsUntilMet):
+			return f, tickbuddy.NeedsNewerServer(tickbuddy.FeatureGoalsUntilMet)
+		case in.Comparison != tickbuddy.GoalAtLeast && in.Comparison != tickbuddy.GoalExactly:
+			return f, fmt.Errorf("%q goals whose next period starts when they're met take atLeast or exactly", t.Name)
+		case in.Aggregate == tickbuddy.GoalAverage:
+			return f, errors.New("goals whose next period starts when they're met are always in total")
+		case in.Aggregate == "" && t.IsNumber():
+			f.Aggregate = tickbuddy.GoalSum
+		}
+		f.Period.Type = tickbuddy.PeriodUntilMet
+	}
 
 	raw, sent := rawArgument(req, "value")
 	if !sent || isNull(raw) {
@@ -352,9 +366,12 @@ func (s *srv) goalFields(t tickbuddy.Track, req *mcp.CallToolRequest, in setGoal
 }
 
 // periodOf is the period f's write gives: a week or month on the calendar,
-// N days fixed (1 day alike either way).
+// N days fixed (1 day alike either way), or any of them until it's met.
 func periodOf(f tickbuddy.GoalFields) tickbuddy.GoalPeriod {
 	p := f.Period
+	if p.Type == tickbuddy.PeriodUntilMet {
+		return p
+	}
 	p.Type = tickbuddy.PeriodCalendar
 	if p.Unit == tickbuddy.PeriodDay && p.Count > 1 {
 		p.Type = tickbuddy.PeriodFixed

@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Goal's next period can start when the goal is met, instead of fixed schedule, for "At least" and "Exactly" comparisons (requires a Tickbuddy with `goalsUntilMet`).
+- `set_goal` takes `aggregate` `sum` on a 1-day period.
+
+### Changed
+- "Which goals still need something today?" also lists overdue goals with the new period start rule.
+
 ## [0.3.1] - 2026-12-15
 
 ### Changed

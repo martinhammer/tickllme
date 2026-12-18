@@ -225,6 +225,47 @@ func TestGoalReadsCertain(t *testing.T) {
 	}
 }
 
+// untilMet is the period of N days, weeks or months that waits until it's met.
+func untilMet(unit string, count int) map[string]any {
+	return map[string]any{"type": "untilMet", "unit": unit, "count": count}
+}
+
+// TestGoalReadsUntilMet: goals that wait until they're met, on Monday 19
+// Oct: Coffee's 3 days overdue, Floss's reached today, a day late.
+func TestGoalReadsUntilMet(t *testing.T) {
+	fake := tickbuddytest.New()
+	t.Cleanup(fake.Close)
+	journal(fake)
+	fake.Today = today
+	floss := fake.AddTrack("Floss", "boolean")
+	fake.AddGoal(2, goalVersion(20, "atLeast", 1, nil, nil, untilMet("day", 10), nil, "2026-09-01", nil))
+	overdue := thisWeek(1, 20, 0, "overdue", 1, true, goalRun(false, 1, "2026-10-07", today), goalRun(true, 3, "2026-09-01", "2026-10-06"), 3, 4)
+	overdue["period"], overdue["daysLeft"] = map[string]any{"from": "2026-10-07", "to": "2026-10-16"}, 0
+	fake.Stats[2] = map[string]any{"goals": []any{overdue}}
+	fake.AddGoal(floss, goalVersion(30, "exactly", 3, nil, nil, untilMet("week", 1), nil, "2026-10-12", nil))
+	late := thisWeek(2, 30, 3, "reachedLate", nil, true, goalRun(false, 1, "2026-10-12", today), nil, 0, 0)
+	late["period"], late["daysLeft"] = map[string]any{"from": "2026-10-12", "to": "2026-10-18"}, 0
+	fake.Stats[floss] = map[string]any{"goals": []any{late}}
+	e := startWith(t, fake, 1, false)
+
+	golden(t, "goals-untilmet", "list_tracks null\n"+e.goalText("list_tracks", nil)+"\nget_stats null\n"+e.goalText("get_stats", nil)+"\n")
+
+	tracks, stats := e.ok("list_tracks", nil), e.ok("get_stats", nil)
+	g := trackByName(tracks, "tracks", "Coffee")["goal"].(map[string]any)
+	if g["sentence"] != "At least 1 within 10 days" || g["readOnly"] != nil || g["period"].(map[string]any)["type"] != "untilMet" {
+		t.Errorf("Coffee goal %v", g)
+	}
+	for track, want := range map[string][2]string{
+		"Coffee": {"overdue", "0 of 1 this period · 3 days overdue · 1-period goal break"},
+		"Floss":  {"reachedLate", "Reached today, 1 day late · 1-period goal break"},
+	} {
+		g := trackByName(stats, "stats", track)["goal"].(map[string]any)
+		if g["state"] != want[0] || g["standing"] != want[1] || g["readOnly"] != nil {
+			t.Errorf("%s = %v", track, g)
+		}
+	}
+}
+
 // TestGoalReadsOldServer: without the goals flag, no goal anywhere and no
 // goal request.
 func TestGoalReadsOldServer(t *testing.T) {
@@ -281,7 +322,7 @@ func TestSetGoal(t *testing.T) {
 	// since with a current goal
 	e.fails("set_goal", map[string]any{"track": "Exercise", "comparison": "atLeast", "value": 4, "period": "week", "since": "yesterday"}, `"Exercise" already has a goal, so a change starts today; leave since out.`)
 
-	// A first period still open: fixed in place, without period.type
+	// A first period still open: fixed in place
 	out = e.ok("set_goal", map[string]any{"track": "Floss", "comparison": "atLeast", "value": 2, "every": 3, "period": "day"})
 	v := e.versions(8)
 	if out["action"] != "fixed" || len(v) != 1 || v[0]["comparison"] != "atLeast" || out["goal"].(map[string]any)["sentence"] != "At least 2 times per 3 days" {
@@ -327,6 +368,92 @@ func TestSetGoal(t *testing.T) {
 	if n := e.fake.Count("POST") + e.fake.Count("PUT"); n != before {
 		t.Errorf("%d writes sent", n-before)
 	}
+}
+
+// lastBody is the last goal write's body.
+func (e *env) lastBody() string {
+	e.t.Helper()
+	e.fake.Mu.Lock()
+	defer e.fake.Mu.Unlock()
+	for i := len(e.fake.Requests) - 1; i >= 0; i-- {
+		if r := e.fake.Requests[i]; strings.Contains(r, "/api/goals") && !strings.HasPrefix(r, "GET") {
+			return e.fake.Bodies[i]
+		}
+	}
+	e.t.Fatal("no goal write")
+	return ""
+}
+
+func TestSetGoalUntilMet(t *testing.T) {
+	e := startGoals(t, 3, false)
+	floss := func(more map[string]any) map[string]any {
+		args := map[string]any{"track": "Floss", "comparison": "atLeast", "value": 1, "every": 10, "period": "day"}
+		for k, v := range more {
+			args[k] = v
+		}
+		return args
+	}
+
+	// Created, a Number always in total
+	out := e.ok("set_goal", map[string]any{"track": "Coffee", "comparison": "atLeast", "value": 8, "every": 3, "period": "day", "until_met": true})
+	if g := out["goal"].(map[string]any); out["action"] != "created" || g["sentence"] != "At least 8 within 3 days" || g["readOnly"] != nil {
+		t.Errorf("created: %v", out)
+	}
+	run := map[string]any{"track": "Run", "comparison": "atLeast", "value": 20, "every": 2, "period": "week", "until_met": true}
+	out = e.ok("set_goal", run)
+	if g := out["goal"].(map[string]any); out["action"] != "changed" || g["sentence"] != "At least 20.0 km within 2 weeks" || !strings.Contains(e.lastBody(), `"aggregate":"sum"`) {
+		t.Errorf("number: %v, sent %s", out, e.lastBody())
+	}
+	if out = e.ok("set_goal", run); out["action"] != "unchanged" {
+		t.Errorf("number again: %v", out)
+	}
+
+	// Turned on and off in the first period: every write says the type
+	out = e.ok("set_goal", floss(map[string]any{"until_met": true}))
+	if out["action"] != "fixed" || e.versions(8)[0]["period"].(map[string]any)["type"] != "untilMet" || !strings.Contains(e.lastBody(), `"type":"untilMet"`) {
+		t.Errorf("turned on: %v, sent %s", out, e.lastBody())
+	}
+	if out = e.ok("set_goal", floss(map[string]any{"until_met": true})); out["action"] != "unchanged" {
+		t.Errorf("unchanged: %v", out)
+	}
+	out = e.ok("set_goal", floss(nil))
+	if out["action"] != "fixed" || out["goal"].(map[string]any)["sentence"] != "At least 1 time per 10 days" || !strings.Contains(e.lastBody(), `"type":"fixed"`) {
+		t.Errorf("turned off: %v, sent %s", out, e.lastBody())
+	}
+	// On a 1-day period too
+	oneDay := map[string]any{"every": 1, "until_met": true}
+	e.ok("set_goal", floss(map[string]any{"every": 1}))
+	if out = e.ok("set_goal", floss(oneDay)); out["action"] != "fixed" || out["goal"].(map[string]any)["sentence"] != "At least 1 time within a day" {
+		t.Errorf("1 day: %v", out)
+	}
+
+	// A 1-day Number in total
+	out = e.ok("set_goal", map[string]any{"track": "Run", "comparison": "atLeast", "value": 5, "aggregate": "sum", "period": "day"})
+	if out["goal"].(map[string]any)["sentence"] != "At least 5.0 km in total per day" {
+		t.Errorf("1 day in total: %v", out)
+	}
+
+	// Refused before sending
+	before := e.fake.Count("POST") + e.fake.Count("PUT")
+	e.fails("set_goal", floss(map[string]any{"comparison": "atMost", "until_met": true}), `"Floss" goals whose next period starts when they're met take atLeast or exactly.`)
+	e.fails("set_goal", floss(map[string]any{"comparison": "between", "value2": 3, "until_met": true}), `take atLeast or exactly.`)
+	e.fails("set_goal", map[string]any{"track": "Run", "comparison": "atLeast", "value": 20, "aggregate": "average", "period": "week", "until_met": true}, `Goals whose next period starts when they're met are always in total.`)
+	if n := e.fake.Count("POST") + e.fake.Count("PUT"); n != before {
+		t.Errorf("%d writes sent", n-before)
+	}
+
+	// A server without the flag: refused, and other goals are sent as before
+	e = startGoals(t, 3, false)
+	e.fake.Features["goalsUntilMet"] = false
+	e.fails("set_goal", floss(map[string]any{"until_met": true}), `lacks "goalsUntilMet"`)
+	if n := e.fake.Count("GET /ocs/v2.php/apps/tickbuddy/api/goals") + e.fake.Count("POST") + e.fake.Count("PUT"); n != 0 {
+		t.Errorf("%d goal requests", n)
+	}
+	e.ok("set_goal", floss(nil))
+	if b := e.lastBody(); !strings.Contains(b, `"period":{"unit":"day","count":10}`) {
+		t.Errorf("old server: sent %s", b)
+	}
+	e.fails("set_goal", map[string]any{"track": "Run", "comparison": "atLeast", "value": 5, "aggregate": "sum", "period": "day"}, "A goal per day is always an average.")
 }
 
 // TestGoalArchivedInBetween: a track archived after it was listed gets the
@@ -416,9 +543,9 @@ func TestGoalRawArguments(t *testing.T) {
 // them, the others which level that needs.
 func TestGoalInstructions(t *testing.T) {
 	for level, want := range map[int][]string{
-		1: {"get_stats", "goal streak", "neededToday", "setting and ending goals, needs level 3"},
+		1: {"get_stats", "goal streak", "neededToday or overdue", "untilMet", "reachedLate", "setting and ending goals, needs level 3"},
 		2: {"goal streak", "setting and ending goals, needs access level 3"},
-		3: {"set_goal", "end_goal", "wait for a yes", "starts afresh", "only a track without a goal", "on the web"},
+		3: {"set_goal", "end_goal", "wait for a yes", "starts afresh", "until_met", "only a track without a goal", "on the web"},
 	} {
 		ins := start(t, level, false).cs.InitializeResult().Instructions
 		for _, w := range want {

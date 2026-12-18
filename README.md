@@ -72,7 +72,7 @@ Tickbuddy 2.3.0
 | `create_track` | 3 | Add a yes/no, counter, number (with its unit, decimal places and whether it allows negative values) or choice track (with its options, and whether they are an ordered scale) |
 | `rename_track` | 3 | Rename a track |
 | `rename_option` | 3 | Rename one option of a choice track |
-| `set_goal` | 3 | Set a track's goal ("at least 3 times per week"), or change it from today |
+| `set_goal` | 3 | Set a track's goal ("at least 3 times per week"), or change it from today. With `until_met` the next period starts when the goal is met ("at least 1 time within 10 days"), which needs Tickbuddy with the `goalsUntilMet` feature |
 | `end_goal` | 3 | End a track's goal from today |
 
 Dates are `YYYY-MM-DD`, `today`, `yesterday` or `-N` (N days ago), in your computer's time zone. Notes are plain text, up to 500 characters; appending a line that's already in the note changes nothing, so an agent logging several activities a day can append safely. Stats for a period need Tickbuddy with the `statsPeriod` feature, and appending notes the `notesAppend` feature; an older server says so.

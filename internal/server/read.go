@@ -235,7 +235,7 @@ func (s *srv) addReadTools(m *mcp.Server) {
 		"The day notes from one day to another, both included, newest first. Same limits as get_ticks."),
 		s.getNotes)
 	mcp.AddTool(m, readTool("get_stats", "Get stats",
-		"The stats Tickbuddy shows on its Analytics cards, per track: total, weekly mean, last 7 days, current and longest streak and break. With from and/or to, only that period counts, so comparing two periods (\"2026 against 2025\") is two calls. On number and choice tracks the counts are of days with an entry; maxValue and minValue are the highest and lowest value (number) or place (choice on an ordered scale), null on a plain-list choice. A track with a goal also has goal: its sentence, how it stands (state, standing), its goal streak in periods (multiply by period.count for days, weeks or months; standing already says it) and how many periods were met. With track, earlierGoals lists the goal's earlier versions with their results."),
+		"The stats Tickbuddy shows on its Analytics cards, per track: total, weekly mean, last 7 days, current and longest streak and break. With from and/or to, only that period counts, so comparing two periods (\"2026 against 2025\") is two calls. On number and choice tracks the counts are of days with an entry; maxValue and minValue are the highest and lowest value (number) or place (choice on an ordered scale), null on a plain-list choice. A track with a goal also has goal: its sentence, how it stands (state, standing), its goal streak in periods (multiply by period.count for days, weeks or months, except when period.type is untilMet; standing already says it) and how many periods were met. With track, earlierGoals lists the goal's earlier versions with their results."),
 		s.getStats)
 }
 
