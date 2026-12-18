@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-18
 
 ### Added
 - Goal's next period can start when the goal is met, instead of fixed schedule, for "At least" and "Exactly" comparisons (requires a Tickbuddy with `goalsUntilMet`).

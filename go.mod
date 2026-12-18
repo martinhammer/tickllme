@@ -21,6 +21,3 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
-
-// Until Tickcli v0.4.0 is tagged; remove before release.
-replace github.com/martinhammer/tickcli => ../tickcli
