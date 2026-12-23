@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -27,7 +28,20 @@ import (
 )
 
 // version is set at build time with -ldflags "-X main.version=…".
-var version = "dev"
+// A binary built without it takes the module version Go records in its build
+// info: the tag for go install …@latest, a git-derived version for go build in
+// a checkout. Only builds with no version at all (go run, tests) stay "dev".
+var version = buildVersion("dev", debug.ReadBuildInfo)
+
+func buildVersion(stamped string, read func() (*debug.BuildInfo, bool)) string {
+	if stamped != "dev" {
+		return stamped
+	}
+	if bi, ok := read(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return stamped
+}
 
 // Environment variables for serve's flags; a flag wins.
 const (

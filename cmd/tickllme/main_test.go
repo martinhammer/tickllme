@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -180,5 +181,28 @@ func TestStatusMissingFeatures(t *testing.T) {
 	a, out, _ := testApp(t, map[string]string{tickbuddy.EnvURL: fake.URL, tickbuddy.EnvUser: "martin", tickbuddy.EnvAppPassword: "app-pass"})
 	if code := a.run(context.Background(), []string{"status"}); code != 0 || !strings.HasSuffix(out.String(), "Tickbuddy 2.2.0 · lacks booleanSet, counterIncrement, stats, statsPeriod, notes, notesAppend, numberTracks, choiceTracks, goals, goalsUntilMet, idempotencyKey\n") {
 		t.Errorf("status = %q", out)
+	}
+}
+
+func TestBuildVersion(t *testing.T) {
+	info := func(v string) func() (*debug.BuildInfo, bool) {
+		return func() (*debug.BuildInfo, bool) { return &debug.BuildInfo{Main: debug.Module{Version: v}}, true }
+	}
+	none := func() (*debug.BuildInfo, bool) { return nil, false }
+	cases := []struct {
+		name, stamped string
+		read          func() (*debug.BuildInfo, bool)
+		want          string
+	}{
+		{"ldflags win", "v0.4.0", info("v0.3.0"), "v0.4.0"},
+		{"go install", "dev", info("v0.4.0"), "v0.4.0"},
+		{"checkout build", "dev", info("(devel)"), "dev"},
+		{"no version", "dev", info(""), "dev"},
+		{"no build info", "dev", none, "dev"},
+	}
+	for _, c := range cases {
+		if got := buildVersion(c.stamped, c.read); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
 	}
 }

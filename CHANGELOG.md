@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- `tickllme --version`, and the version the MCP server reports, show the release version, not `dev`, when installed with `go install …@latest`.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added
